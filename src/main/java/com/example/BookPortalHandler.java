@@ -1,5 +1,4 @@
 package com.example;
-package com.example;
 
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.init.Blocks;
