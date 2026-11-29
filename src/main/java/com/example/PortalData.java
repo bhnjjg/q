@@ -1,3 +1,4 @@
+
 package com.example;
 
 import net.minecraft.init.Blocks;
@@ -5,9 +6,7 @@ import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 
 public class PortalData {
     public static final Map<String, Long> portalHashes = new HashMap<>();
@@ -36,72 +35,59 @@ public class PortalData {
         return (System.currentTimeMillis() - lastTime) < 1000;
     }
 
-    // 修复点：加上 Set 防止 A 传 B，B 又传回 A
     public static void startCooldown(World world, BlockPos startPos) {
-        startCooldown(world, startPos, new HashSet<>());
-    }
-
-    private static void startCooldown(World world, BlockPos startPos, Set<BlockPos> checked) {
-        if (checked.contains(startPos)) return; // 如果这个方块已经查过了，直接撤
         if (world.getBlockState(startPos).getBlock() != Blocks.PORTAL) return;
         
-        checked.add(startPos);
+        // 加锁这里，如果已经是 yes 或者 cooldown 加过了，就不再往下找
         portalCooldowns.put(startPos.toString(), System.currentTimeMillis());
         
         for (EnumFacing facing : EnumFacing.VALUES) {
             BlockPos neighbor = startPos.offset(facing);
-            if (world.getBlockState(neighbor).getBlock() == Blocks.PORTAL) {
-                startCooldown(world, neighbor, checked); 
+            // 这里必须防止互相死循环，看邻居有没有加锁，没加才去加
+            if (world.getBlockState(neighbor).getBlock() == Blocks.PORTAL && !portalCooldowns.containsKey(neighbor.toString())) {
+                startCooldown(world, neighbor); 
             }
         }
     }
     
     public static void clearPortal(World world, BlockPos startPos) {
-        clearPortal(world, startPos, new HashSet<>());
-    }
-
-    private static void clearPortal(World world, BlockPos startPos, Set<BlockPos> checked) {
-        if (checked.contains(startPos)) return;
         if (world.getBlockState(startPos).getBlock() != Blocks.PORTAL) return;
         
-        checked.add(startPos);
         portalHashes.remove(startPos.toString());
-        portalStates.put(startPos.toString(), "no");
+        setState(startPos, "no");
         
         for (EnumFacing facing : EnumFacing.VALUES) {
             BlockPos neighbor = startPos.offset(facing);
-            if (world.getBlockState(neighbor).getBlock() == Blocks.PORTAL) {
-                clearPortal(world, neighbor, checked); 
+            if (world.getBlockState(neighbor).getBlock() == Blocks.PORTAL && getHash(neighbor) != null) {
+                clearPortal(world, neighbor); 
             }
         }
     }
 
-    // 感染逻辑本身也有互相循环的风险，也加上防重入
     public static void infectPortal(World world, BlockPos startPos, long hash) {
-        infectPortal(world, startPos, hash, new HashSet<>());
-    }
-
-    private static void infectPortal(World world, BlockPos startPos, long hash, Set<BlockPos> checked) {
-        if (checked.contains(startPos)) return;
         if (world.getBlockState(startPos).getBlock() != Blocks.PORTAL) return;
         
-        checked.add(startPos);
+        // 这一行是核心！如果这个方块已经被感染完了（状态是 no），直接踢出去，防止死循环！
+        if ("no".equals(getState(startPos)) && getHash(startPos) != null) {
+            return; 
+        }
+
         setHash(startPos, hash);
-        setState(startPos, "yes");
+        setState(startPos, "yes"); 
 
         boolean foundNewTarget = false;
 
         for (EnumFacing facing : EnumFacing.VALUES) {
             BlockPos neighbor = startPos.offset(facing);
+            // 找邻居：必须是传送门，且没有被感染过（哈希为空）
             if (world.getBlockState(neighbor).getBlock() == Blocks.PORTAL && getHash(neighbor) == null) {
-                foundNewTarget = true;
-                infectPortal(world, neighbor, hash, checked);
+                foundNewTarget = true; 
+                infectPortal(world, neighbor, hash);
             }
         }
 
-        if (foundNewTarget) {
-            setState(startPos, "yes");
-        } else {
+        // 你的精髓逻辑：如果周围全是同类，自己就干完活了，变 no 退休
+        if (!foundNewTarget) {
             setState(startPos, "no");
         }
     }
