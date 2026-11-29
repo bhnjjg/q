@@ -1,95 +1,45 @@
-package com.example;
+public static void infectPortal(World world, BlockPos startPos, long hash) {
+    if (world.getBlockState(startPos).getBlock() != Blocks.PORTAL) return;
 
-import net.minecraft.init.Blocks;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-import java.util.HashMap;
-import java.util.Map;
+    // 准备一个排队用的队列
+    java.util.Queue<BlockPos> queue = new java.util.LinkedList<>();
+    java.util.Set<String> visited = new java.util.HashSet<>();
 
-public class PortalData {
-    public static final Map<String, Long> portalHashes = new HashMap<>();
-    public static final Map<String, String> portalStates = new HashMap<>();
-    public static final Map<String, Long> portalCooldowns = new HashMap<>();
+    // 第一块方块先排进队
+    queue.add(startPos);
+    visited.add(startPos.toString());
+    setHash(startPos, hash);
+    setState(startPos, "yes");
 
-    public static void setHash(BlockPos pos, long hash) {
-        portalHashes.put(pos.toString(), hash);
-    }
-
-    public static Long getHash(BlockPos pos) {
-        return portalHashes.get(pos.toString());
-    }
-    
-    public static void setState(BlockPos pos, String state) {
-        portalStates.put(pos.toString(), state);
-    }
-    
-    public static String getState(BlockPos pos) {
-        return portalStates.getOrDefault(pos.toString(), "no");
-    }
-
-    public static boolean isOnCooldown(BlockPos pos) {
-        Long lastTime = portalCooldowns.get(pos.toString());
-        if (lastTime == null) return false;
-        return (System.currentTimeMillis() - lastTime) < 1000;
-    }
-
-    public static void startCooldown(World world, BlockPos startPos) {
-        if (world.getBlockState(startPos).getBlock() != Blocks.PORTAL) return;
-        if (portalCooldowns.containsKey(startPos.toString())) return;
-        
-        portalCooldowns.put(startPos.toString(), System.currentTimeMillis());
-        
-        for (EnumFacing facing : EnumFacing.VALUES) {
-            BlockPos neighbor = startPos.offset(facing);
-            if (world.getBlockState(neighbor).getBlock() == Blocks.PORTAL) {
-                startCooldown(world, neighbor); 
-            }
-        }
-    }
-    
-    public static void clearPortal(World world, BlockPos startPos) {
-        if (world.getBlockState(startPos).getBlock() != Blocks.PORTAL) return;
-        if (getHash(startPos) == null) return;
-        
-        portalHashes.remove(startPos.toString());
-        setState(startPos, "no");
-        
-        for (EnumFacing facing : EnumFacing.VALUES) {
-            BlockPos neighbor = startPos.offset(facing);
-            if (world.getBlockState(neighbor).getBlock() == Blocks.PORTAL) {
-                clearPortal(world, neighbor); 
-            }
-        }
-    }
-
-    public static void infectPortal(World world, BlockPos startPos, long hash) {
-        if (world.getBlockState(startPos).getBlock() != Blocks.PORTAL) return;
-        
-        // 核心：如果对方的哈希已经和我一样了，直接滚，斩断死循环！
-        Long currentHash = getHash(startPos);
-        if (currentHash != null && currentHash == hash) {
-            return;
-        }
-
-        setHash(startPos, hash);
-        setState(startPos, "yes"); 
-
+    // 开始挨个叫号处理，直到队列里没人了
+    while (!queue.isEmpty()) {
+        BlockPos current = queue.poll(); // 叫下一个
         boolean foundNewTarget = false;
 
+        // 看看它周围的 6 个面
         for (EnumFacing facing : EnumFacing.VALUES) {
-            BlockPos neighbor = startPos.offset(facing);
+            BlockPos neighbor = current.offset(facing);
             if (world.getBlockState(neighbor).getBlock() == Blocks.PORTAL) {
                 Long neighborHash = getHash(neighbor);
+                
+                // 只要邻居是白板，或者还没染上这个哈希，就把它揪出来
                 if (neighborHash == null || neighborHash != hash) {
-                    foundNewTarget = true; 
-                    infectPortal(world, neighbor, hash);
+                    setHash(neighbor, hash);
+                    setState(neighbor, "yes");
+                    
+                    // 如果这个邻居还没排过队，就让它去后面排队
+                    if (!visited.contains(neighbor.toString())) {
+                        queue.add(neighbor);
+                        visited.add(neighbor.toString());
+                    }
+                    foundNewTarget = true; // 我找到了活干！
                 }
             }
         }
 
+        // 【完美契合你的逻辑】：如果这一圈都看完了，没有能干的活了，立刻退休变 no
         if (!foundNewTarget) {
-            setState(startPos, "no");
+            setState(current, "no");
         }
     }
 }
