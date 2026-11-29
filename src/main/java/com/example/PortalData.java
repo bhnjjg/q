@@ -1,45 +1,109 @@
-public static void infectPortal(World world, BlockPos startPos, long hash) {
-    if (world.getBlockState(startPos).getBlock() != Blocks.PORTAL) return;
+package com.example;
 
-    // 准备一个排队用的队列
-    java.util.Queue<BlockPos> queue = new java.util.LinkedList<>();
-    java.util.Set<String> visited = new java.util.HashSet<>();
+import net.minecraft.init.Blocks;
+import net.minecraft.util.EnumFacing;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedList;
+import java.util.Map;
+import java.util.Queue;
+import java.util.Set;
 
-    // 第一块方块先排进队
-    queue.add(startPos);
-    visited.add(startPos.toString());
-    setHash(startPos, hash);
-    setState(startPos, "yes");
+public class PortalData {
+    public static final Map<String, Long> portalHashes = new HashMap<>();
+    public static final Map<String, String> portalStates = new HashMap<>();
+    public static final Map<String, Long> portalCooldowns = new HashMap<>();
 
-    // 开始挨个叫号处理，直到队列里没人了
-    while (!queue.isEmpty()) {
-        BlockPos current = queue.poll(); // 叫下一个
-        boolean foundNewTarget = false;
+    public static void setHash(BlockPos pos, long hash) {
+        portalHashes.put(pos.toString(), hash);
+    }
 
-        // 看看它周围的 6 个面
+    public static Long getHash(BlockPos pos) {
+        return portalHashes.get(pos.toString());
+    }
+    
+    public static void setState(BlockPos pos, String state) {
+        portalStates.put(pos.toString(), state);
+    }
+    
+    public static String getState(BlockPos pos) {
+        return portalStates.getOrDefault(pos.toString(), "no");
+    }
+
+    public static boolean isOnCooldown(BlockPos pos) {
+        Long lastTime = portalCooldowns.get(pos.toString());
+        if (lastTime == null) return false;
+        return (System.currentTimeMillis() - lastTime) < 1000;
+    }
+
+    public static void startCooldown(World world, BlockPos startPos) {
+        if (world.getBlockState(startPos).getBlock() != Blocks.PORTAL) return;
+        if (portalCooldowns.containsKey(startPos.toString())) return;
+        
+        portalCooldowns.put(startPos.toString(), System.currentTimeMillis());
+        
         for (EnumFacing facing : EnumFacing.VALUES) {
-            BlockPos neighbor = current.offset(facing);
+            BlockPos neighbor = startPos.offset(facing);
             if (world.getBlockState(neighbor).getBlock() == Blocks.PORTAL) {
-                Long neighborHash = getHash(neighbor);
-                
-                // 只要邻居是白板，或者还没染上这个哈希，就把它揪出来
-                if (neighborHash == null || neighborHash != hash) {
-                    setHash(neighbor, hash);
-                    setState(neighbor, "yes");
-                    
-                    // 如果这个邻居还没排过队，就让它去后面排队
-                    if (!visited.contains(neighbor.toString())) {
-                        queue.add(neighbor);
-                        visited.add(neighbor.toString());
-                    }
-                    foundNewTarget = true; // 我找到了活干！
-                }
+                startCooldown(world, neighbor); 
             }
         }
+    }
+    
+    public static void clearPortal(World world, BlockPos startPos) {
+        if (world.getBlockState(startPos).getBlock() != Blocks.PORTAL) return;
+        if (getHash(startPos) == null) return;
+        
+        portalHashes.remove(startPos.toString());
+        setState(startPos, "no");
+        
+        for (EnumFacing facing : EnumFacing.VALUES) {
+            BlockPos neighbor = startPos.offset(facing);
+            if (world.getBlockState(neighbor).getBlock() == Blocks.PORTAL) {
+                clearPortal(world, neighbor); 
+            }
+        }
+    }
 
-        // 【完美契合你的逻辑】：如果这一圈都看完了，没有能干的活了，立刻退休变 no
-        if (!foundNewTarget) {
-            setState(current, "no");
+    // 完整的方法在这里，包含在大括号里
+    public static void infectPortal(World world, BlockPos startPos, long hash) {
+        if (world.getBlockState(startPos).getBlock() != Blocks.PORTAL) return;
+
+        Queue<BlockPos> queue = new LinkedList<>();
+        Set<String> visited = new HashSet<>();
+
+        queue.add(startPos);
+        visited.add(startPos.toString());
+        setHash(startPos, hash);
+        setState(startPos, "yes");
+
+        while (!queue.isEmpty()) {
+            BlockPos current = queue.poll();
+            boolean foundNewTarget = false;
+
+            for (EnumFacing facing : EnumFacing.VALUES) {
+                BlockPos neighbor = current.offset(facing);
+                if (world.getBlockState(neighbor).getBlock() == Blocks.PORTAL) {
+                    Long neighborHash = getHash(neighbor);
+                    
+                    if (neighborHash == null || neighborHash != hash) {
+                        setHash(neighbor, hash);
+                        setState(neighbor, "yes");
+                        
+                        if (!visited.contains(neighbor.toString())) {
+                            queue.add(neighbor);
+                            visited.add(neighbor.toString());
+                        }
+                        foundNewTarget = true; 
+                    }
+                }
+            }
+
+            if (!foundNewTarget) {
+                setState(current, "no");
+            }
         }
     }
 }
