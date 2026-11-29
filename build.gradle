@@ -2,6 +2,7 @@ buildscript {
 	repositories {
 		mavenCentral()
 		maven { url = "https://maven.minecraftforge.net/" }
+		maven { url = "https://repo.spongepowered.org/repository/maven-public/" }
 	}
 	
 	dependencies {
@@ -22,10 +23,13 @@ repositories {
 	maven {
 		url = "https://maven.minecraftforge.net/"
 	}
+	maven { url = "https://repo.spongepowered.org/repository/maven-public/" }
 }
 
 dependencies {
 	minecraft "net.minecraftforge:forge:1.12.2-14.23.5.2860"
+	// 引入 Mixin 核心库
+	compileOnly 'org.spongepowered:mixin:0.8.5'
 }
 
 minecraft {
@@ -52,13 +56,15 @@ processResources {
 	}
 }
 
-//When Forge 1.12 loads mods from a directory that's been put on the classpath, it expects to find resources in the same directory.
-//Default Gradle behavior puts resources in ./build/resources/main instead of ./build/classes/main/java. Let's change that.
+// 强行把 Mixin 打到包里
 sourceSets.all { it.output.resourcesDir = it.output.classesDirs.getFiles().iterator().next() }
+
 jar {
     manifest {
         attributes(
-            "MixinConfigs": "mixins.infinitedim.json"
+            "MixinConfigs": "mixins.infinitedim.json",
+            "FMLCorePluginContainsFMLMod": "true",
+            "ForceLoadAsMod": "true"
         )
     }
 }
