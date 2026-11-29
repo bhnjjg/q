@@ -1,4 +1,3 @@
-
 package com.example;
 
 import net.minecraft.init.Blocks;
@@ -37,14 +36,13 @@ public class PortalData {
 
     public static void startCooldown(World world, BlockPos startPos) {
         if (world.getBlockState(startPos).getBlock() != Blocks.PORTAL) return;
+        if (portalCooldowns.containsKey(startPos.toString())) return;
         
-        // 加锁这里，如果已经是 yes 或者 cooldown 加过了，就不再往下找
         portalCooldowns.put(startPos.toString(), System.currentTimeMillis());
         
         for (EnumFacing facing : EnumFacing.VALUES) {
             BlockPos neighbor = startPos.offset(facing);
-            // 这里必须防止互相死循环，看邻居有没有加锁，没加才去加
-            if (world.getBlockState(neighbor).getBlock() == Blocks.PORTAL && !portalCooldowns.containsKey(neighbor.toString())) {
+            if (world.getBlockState(neighbor).getBlock() == Blocks.PORTAL) {
                 startCooldown(world, neighbor); 
             }
         }
@@ -52,13 +50,14 @@ public class PortalData {
     
     public static void clearPortal(World world, BlockPos startPos) {
         if (world.getBlockState(startPos).getBlock() != Blocks.PORTAL) return;
+        if (getHash(startPos) == null) return;
         
         portalHashes.remove(startPos.toString());
         setState(startPos, "no");
         
         for (EnumFacing facing : EnumFacing.VALUES) {
             BlockPos neighbor = startPos.offset(facing);
-            if (world.getBlockState(neighbor).getBlock() == Blocks.PORTAL && getHash(neighbor) != null) {
+            if (world.getBlockState(neighbor).getBlock() == Blocks.PORTAL) {
                 clearPortal(world, neighbor); 
             }
         }
@@ -67,9 +66,10 @@ public class PortalData {
     public static void infectPortal(World world, BlockPos startPos, long hash) {
         if (world.getBlockState(startPos).getBlock() != Blocks.PORTAL) return;
         
-        // 这一行是核心！如果这个方块已经被感染完了（状态是 no），直接踢出去，防止死循环！
-        if ("no".equals(getState(startPos)) && getHash(startPos) != null) {
-            return; 
+        // 核心：如果对方的哈希已经和我一样了，直接滚，斩断死循环！
+        Long currentHash = getHash(startPos);
+        if (currentHash != null && currentHash == hash) {
+            return;
         }
 
         setHash(startPos, hash);
@@ -79,14 +79,15 @@ public class PortalData {
 
         for (EnumFacing facing : EnumFacing.VALUES) {
             BlockPos neighbor = startPos.offset(facing);
-            // 找邻居：必须是传送门，且没有被感染过（哈希为空）
-            if (world.getBlockState(neighbor).getBlock() == Blocks.PORTAL && getHash(neighbor) == null) {
-                foundNewTarget = true; 
-                infectPortal(world, neighbor, hash);
+            if (world.getBlockState(neighbor).getBlock() == Blocks.PORTAL) {
+                Long neighborHash = getHash(neighbor);
+                if (neighborHash == null || neighborHash != hash) {
+                    foundNewTarget = true; 
+                    infectPortal(world, neighbor, hash);
+                }
             }
         }
 
-        // 你的精髓逻辑：如果周围全是同类，自己就干完活了，变 no 退休
         if (!foundNewTarget) {
             setState(startPos, "no");
         }
