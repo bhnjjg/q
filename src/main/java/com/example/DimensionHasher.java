@@ -1,34 +1,95 @@
 package com.example;
 
-import net.minecraftforge.fml.common.Loader;
-import net.minecraftforge.fml.common.ModContainer;
+import net.minecraft.init.Blocks;
+import net.minecraft.util.EnumFacing;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
+import java.util.HashMap;
+import java.util.Map;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
+public class PortalData {
+    public static final Map<String, Long> portalHashes = new HashMap<>();
+    public static final Map<String, String> portalStates = new HashMap<>();
+    public static final Map<String, Long> portalCooldowns = new HashMap<>();
 
-public class DimensionHasher {
-    public static long generateSeed(String bookText) {
-        List<String> modIds = new ArrayList<>();
-        for (ModContainer mod : Loader.instance().getActiveModList()) {
-            modIds.add(mod.getModId());
-        }
-        Collections.sort(modIds);
-        String modString = String.join(",", modIds);
-        String combinedText = bookText + "|" + modString;
+    public static void setHash(BlockPos pos, long hash) {
+        portalHashes.put(pos.toString(), hash);
+    }
 
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hashBytes = digest.digest(combinedText.getBytes(StandardCharsets.UTF_8));
-            long seed = 0;
-            for (int i = 0; i < 8; i++) {
-                seed = (seed << 8) | (hashBytes[i] & 0xFF);
+    public static Long getHash(BlockPos pos) {
+        return portalHashes.get(pos.toString());
+    }
+    
+    public static void setState(BlockPos pos, String state) {
+        portalStates.put(pos.toString(), state);
+    }
+    
+    public static String getState(BlockPos pos) {
+        return portalStates.getOrDefault(pos.toString(), "no");
+    }
+
+    public static boolean isOnCooldown(BlockPos pos) {
+        Long lastTime = portalCooldowns.get(pos.toString());
+        if (lastTime == null) return false;
+        return (System.currentTimeMillis() - lastTime) < 1000;
+    }
+
+    public static void startCooldown(World world, BlockPos startPos) {
+        if (world.getBlockState(startPos).getBlock() != Blocks.PORTAL) return;
+        if (portalCooldowns.containsKey(startPos.toString())) return;
+        
+        portalCooldowns.put(startPos.toString(), System.currentTimeMillis());
+        
+        for (EnumFacing facing : EnumFacing.VALUES) {
+            BlockPos neighbor = startPos.offset(facing);
+            if (world.getBlockState(neighbor).getBlock() == Blocks.PORTAL) {
+                startCooldown(world, neighbor); 
             }
-            return seed;
-        } catch (Exception e) {
-            return combinedText.hashCode();
+        }
+    }
+    
+    public static void clearPortal(World world, BlockPos startPos) {
+        if (world.getBlockState(startPos).getBlock() != Blocks.PORTAL) return;
+        if (getHash(startPos) == null) return;
+        
+        portalHashes.remove(startPos.toString());
+        setState(startPos, "no");
+        
+        for (EnumFacing facing : EnumFacing.VALUES) {
+            BlockPos neighbor = startPos.offset(facing);
+            if (world.getBlockState(neighbor).getBlock() == Blocks.PORTAL) {
+                clearPortal(world, neighbor); 
+            }
+        }
+    }
+
+    public static void infectPortal(World world, BlockPos startPos, long hash) {
+        if (world.getBlockState(startPos).getBlock() != Blocks.PORTAL) return;
+        
+        // 核心：如果对方的哈希已经和我一样了，直接滚，斩断死循环！
+        Long currentHash = getHash(startPos);
+        if (currentHash != null && currentHash == hash) {
+            return;
+        }
+
+        setHash(startPos, hash);
+        setState(startPos, "yes"); 
+
+        boolean foundNewTarget = false;
+
+        for (EnumFacing facing : EnumFacing.VALUES) {
+            BlockPos neighbor = startPos.offset(facing);
+            if (world.getBlockState(neighbor).getBlock() == Blocks.PORTAL) {
+                Long neighborHash = getHash(neighbor);
+                if (neighborHash == null || neighborHash != hash) {
+                    foundNewTarget = true; 
+                    infectPortal(world, neighbor, hash);
+                }
+            }
+        }
+
+        if (!foundNewTarget) {
+            setState(startPos, "no");
         }
     }
 }
