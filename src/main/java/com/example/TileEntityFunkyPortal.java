@@ -12,17 +12,16 @@ public class TileEntityFunkyPortal extends TileEntity {
 
     public void setPortalHash(long hash) {
         this.portalHash = hash;
-        this.markDirty(); // 告诉游戏数据变了，需要保存
+        this.markDirty();
     }
 
-    // 保存数据到存档
     @Override
-    public void writeToNBT(NBTTagCompound compound) {
+    public NBTTagCompound writeToNBT(NBTTagCompound compound) {
         super.writeToNBT(compound);
         compound.setLong("Hash", portalHash);
+        return compound; // 这里必须返回 compound
     }
 
-    // 从存档读取数据
     @Override
     public void readFromNBT(NBTTagCompound compound) {
         super.readFromNBT(compound);
