@@ -13,8 +13,8 @@ import net.minecraft.world.World;
 public class ItemTestStick extends Item {
     public ItemTestStick() {
         super();
-        this.setTranslationKey("test_stick");
-        this.setUnlocalizedName("test_stick");
+        this.setRegistryName("test_stick");
+        this.setTranslationKey("test_stick"); // 这里改好了
     }
 
     @Override
