@@ -1,76 +1,55 @@
 package com.example;
 
-import net.minecraft.entity.item.EntityItem;
-import net.minecraft.init.Blocks;
-import net.minecraft.init.Items;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTTagList;
+import net.minecraft.block.Block;
+import net.minecraft.block.ITileEntityProvider;
+import net.minecraft.block.material.Material;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.BlockRenderLayer;
+import net.minecraft.util.EnumFacing;
+import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.common.gameevent.TickEvent;
+import net.minecraft.world.IBlockAccess;
+import net.minecraft.world.World;
+import net.minecraftforge.fml.relauncher.Side;
+import net.minecraftforge.fml.relauncher.SideOnly;
 
-@Mod.EventBusSubscriber(modid = InfiniteDimMod.MODID)
-public class BookPortalHandler {
+import javax.annotation.Nullable;
 
-    @SubscribeEvent
-    public static void onItemUpdate(TickEvent.WorldTickEvent event) {
-        if (event.phase != TickEvent.Phase.START || event.world.isRemote) {
-            return;
-        }
+public class BlockFunkyPortal extends Block implements ITileEntityProvider {
 
-        for (Object obj : event.world.loadedEntityList) {
-            if (obj instanceof EntityItem) {
-                EntityItem itemEntity = (EntityItem) obj;
-                ItemStack stack = itemEntity.getItem();
-
-                if (stack.getItem() == Items.WRITABLE_BOOK || stack.getItem() == Items.WRITTEN_BOOK) {
-                    
-                    BlockPos pos = new BlockPos(itemEntity.posX, itemEntity.posY, itemEntity.posZ);
-                    
-                    if (event.world.getBlockState(pos).getBlock() == Blocks.PORTAL) {
-                        
-                        String bookText = getBookText(stack);
-                        
-                        // 临时判定空书，后续优化
-                        if (bookText.trim().isEmpty() || bookText.trim().equals("空书")) {
-                            continue;
-                        }
-                        
-                        long seed = DimensionHasher.generateSeed(bookText);
-                        
-                        // 核心改动：调用感染算法铺满整个门！
-                        PortalData.infectPortal(event.world, pos, seed);
-                        
-                        // 销毁书
-                        itemEntity.setDead();
-                        
-                        System.out.println("=========================================");
-                        System.out.println("书被传送门吞噬！感染已蔓延！");
-                        System.out.println("书本内容: " + bookText.trim());
-                        System.out.println("算出的维度种子: " + seed);
-                        System.out.println("=========================================");
-                    }
-                }
-            }
-        }
+    public BlockFunkyPortal() {
+        super(Material.PORTAL); // 使用传送门的材质（不可破坏等）
+        setRegistryName("funky_portal");
+        setTranslationKey("funky_portal");
     }
 
-    private static String getBookText(ItemStack stack) {
-        NBTTagCompound tag = stack.getTagCompound();
-        if (tag == null) return "空书";
+    // 方块模型是扁平的（根据朝向不同，比如沿着 X 轴或者 Z 轴）
+    @Override
+    public AxisAlignedBB getBoundingBox(IBlockState state, IBlockAccess source, BlockPos pos) {
+        return new AxisAlignedBB(0.0D, 0.0D, 0.375D, 1.0D, 1.0D, 0.625D); 
+    }
 
-        StringBuilder text = new StringBuilder();
-        if (tag.hasKey("author", 8)) text.append(tag.getString("author")).append("\n");
-        if (tag.hasKey("title", 8)) text.append(tag.getString("title")).append("\n");
+    @Override
+    public boolean isOpaqueCube(IBlockState state) {
+        return false; // 不是不透明方块
+    }
 
-        if (tag.hasKey("pages", 9)) {
-            NBTTagList pages = tag.getTagList("pages", 8);
-            for (int i = 0; i < pages.tagCount(); i++) {
-                text.append(pages.getStringTagAt(i)).append("\n");
-            }
-        }
-        return text.toString();
+    @Override
+    public boolean isFullCube(IBlockState state) {
+        return false; // 不是完整方块
+    }
+
+    // 渲染层设为半透明（像玻璃/水一样）
+    @SideOnly(Side.CLIENT)
+    @Override
+    public BlockRenderLayer getRenderLayer() {
+        return BlockRenderLayer.TRANSLUCENT;
+    }
+
+    @Nullable
+    @Override
+    public TileEntity createNewTileEntity(World worldIn, int meta) {
+        return new TileEntityFunkyPortal();
     }
 }
