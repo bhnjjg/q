@@ -16,40 +16,35 @@ public class BookPortalHandler {
 
     @SubscribeEvent
     public static void onItemUpdate(TickEvent.WorldTickEvent event) {
-        // 只在服务端、且世界时间（每 tick）执行
         if (event.phase != TickEvent.Phase.START || event.world.isRemote) {
             return;
         }
 
-        // 遍历世界里所有的掉落物实体
         for (Object obj : event.world.loadedEntityList) {
             if (obj instanceof EntityItem) {
                 EntityItem itemEntity = (EntityItem) obj;
                 ItemStack stack = itemEntity.getItem();
 
-                // 判断是不是书与笔 或 成书
                 if (stack.getItem() == Items.WRITABLE_BOOK || stack.getItem() == Items.WRITTEN_BOOK) {
                     
-                    // 检查实体当前所在的方块是不是下界传送门方块
                     BlockPos pos = new BlockPos(itemEntity.posX, itemEntity.posY, itemEntity.posZ);
                     
                     if (event.world.getBlockState(pos).getBlock() == Blocks.PORTAL) {
                         
-                        // 1. 提取书里的文字
                         String bookText = getBookText(stack);
                         
-                        // 2. 算出哈希值
+                        // 核心改动：如果是空书，直接跳过，不绑定、不销毁，让它掉进下界
+                        if (bookText.trim().isEmpty() || bookText.trim().equals("空书")) {
+                            continue;
+                        }
+                        
                         long seed = DimensionHasher.generateSeed(bookText);
-                        
-                        // 3. 把哈希值绑定在这个具体的方块坐标上
                         PortalData.setHash(pos, seed);
-                        
-                        // 4. 彻底销毁这本书（不掉落，直接死掉）
                         itemEntity.setDead();
                         
-                        // 测试打印，看后台是否触发
                         System.out.println("=========================================");
                         System.out.println("书被传送门吞噬！");
+                        System.out.println("书本内容: " + bookText.trim());
                         System.out.println("坐标: " + pos);
                         System.out.println("算出的维度种子: " + seed);
                         System.out.println("=========================================");
@@ -59,7 +54,6 @@ public class BookPortalHandler {
         }
     }
 
-    // 提取书里文字的辅助方法
     private static String getBookText(ItemStack stack) {
         NBTTagCompound tag = stack.getTagCompound();
         if (tag == null) return "空书";
