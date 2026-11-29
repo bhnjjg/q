@@ -2,7 +2,6 @@ package com.example;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumActionResult;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.EnumHand;
@@ -13,7 +12,8 @@ import net.minecraft.world.World;
 public class ItemTestStick extends Item {
     public ItemTestStick() {
         super();
-        this.setRegistryKey("test_stick"); // 如果这里报错，改成 setTranslationKey
+        this.setRegistryName("test_stick");
+        this.setTranslationKey("test_stick"); // 1.12.2 的专属方法名
     }
 
     @Override
