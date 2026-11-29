@@ -13,20 +13,19 @@ import net.minecraft.world.World;
 public class ItemTestStick extends Item {
     public ItemTestStick() {
         super();
-        this.setRegistryName("test_stick");
-        this.setTranslationKey("test_stick"); // 这里改好了
+        this.setRegistryKey("test_stick"); // 如果这里报错，改成 setTranslationKey
     }
 
     @Override
     public EnumActionResult onItemUse(EntityPlayer player, World worldIn, BlockPos pos, EnumHand hand, EnumFacing facing, float hitX, float hitY, float hitZ) {
-        if (!worldIn.isRemote) { // 只在服务端执行
+        if (!worldIn.isRemote) {
             Long hash = PortalData.getHash(pos);
+            String state = PortalData.getState(pos);
+
             if (hash != null) {
-                // 如果这个方块绑定了哈希值，就发到聊天框
-                player.sendMessage(new TextComponentString("§a[测试] 该传送门绑定的哈希值: §e" + hash));
+                player.sendMessage(new TextComponentString("§a[测试] 哈希值: §e" + hash + " §b状态: " + state));
             } else {
-                // 没绑定的话也提示一下
-                player.sendMessage(new TextComponentString("§c[测试] 这个方块没有绑定哈希值。"));
+                player.sendMessage(new TextComponentString("§c[测试] 该方块没有哈希值 (状态: " + state + ")"));
             }
         }
         return EnumActionResult.SUCCESS;
