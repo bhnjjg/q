@@ -33,19 +33,22 @@ public class BookPortalHandler {
                         
                         String bookText = getBookText(stack);
                         
-                        // 核心改动：如果是空书，直接跳过，不绑定、不销毁，让它掉进下界
+                        // 临时判定空书，后续优化
                         if (bookText.trim().isEmpty() || bookText.trim().equals("空书")) {
                             continue;
                         }
                         
                         long seed = DimensionHasher.generateSeed(bookText);
-                        PortalData.setHash(pos, seed);
+                        
+                        // 核心改动：调用感染算法铺满整个门！
+                        PortalData.infectPortal(event.world, pos, seed);
+                        
+                        // 销毁书
                         itemEntity.setDead();
                         
                         System.out.println("=========================================");
-                        System.out.println("书被传送门吞噬！");
+                        System.out.println("书被传送门吞噬！感染已蔓延！");
                         System.out.println("书本内容: " + bookText.trim());
-                        System.out.println("坐标: " + pos);
                         System.out.println("算出的维度种子: " + seed);
                         System.out.println("=========================================");
                     }
