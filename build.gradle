@@ -55,16 +55,3 @@ processResources {
 		expand "version": project.version
 	}
 }
-
-// 强行把 Mixin 打到包里
-sourceSets.all { it.output.resourcesDir = it.output.classesDirs.getFiles().iterator().next() }
-
-jar {
-    manifest {
-        attributes(
-            "MixinConfigs": "mixins.infinitedim.json",
-            "FMLCorePluginContainsFMLMod": "true",
-            "ForceLoadAsMod": "true"
-        )
-    }
-}
